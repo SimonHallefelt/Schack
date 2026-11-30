@@ -37,8 +37,14 @@ fn run_ui(ui: appWindow, game: Arc<Mutex<Game>>) -> Result<(), slint::PlatformEr
 
     ui.on_start_game({
         let game = Arc::clone(&game);
+        let ui_weak = ui.as_weak();
         move |player_type_1, player_type_2| {
             game::start_game(Arc::clone(&game), player_type_1, player_type_2);
+            // A new game creates new players, so re-apply the promotion choices shown in the UI.
+            if let Some(ui) = ui_weak.upgrade() {
+                set_promote(1, Arc::clone(&game), ui.get_white_promotion() as usize);
+                set_promote(-1, Arc::clone(&game), ui.get_black_promotion() as usize);
+            }
         }
     });
 

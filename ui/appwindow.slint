@@ -1,50 +1,246 @@
-import { Button, VerticalBox, HorizontalBox, GroupBox } from "std-widgets.slint";
+// Colour palette used across the whole window.
+global Theme {
+    out property <color> window-bg: #1c1d22;
+    out property <color> panel-bg: #26282f;
+    out property <color> card-bg: #2f323a;
+    out property <color> border: #3a3d46;
+    out property <color> text: #eceef2;
+    out property <color> text-muted: #9a9fab;
+    out property <color> accent: #6aa84f;
+    out property <color> accent-hover: #7cbb60;
 
-component powerBar inherits Rectangle {
-    in property <length> square_size;
-    in property <float> power_balance: 0.5;
+    out property <color> light-square: #eedcbc;
+    out property <color> dark-square: #b48760;
+    out property <color> selected: #f5d04a99;
+    out property <color> hover: #ffffff2e;
+}
 
-    background: #000000;
+// Vertical bar that shows who is ahead: white grows from the bottom.
+component PowerBar inherits Rectangle {
+    // Share of the bar that is white (0..1).
+    in property <float> white_share: 0.5;
+
+    border-radius: self.width / 2;
+    background: #3a3a3f;
+    clip: true;
 
     Rectangle {
-        background: #ffffff;
-        y: parent.height * power_balance;
-        height: parent.height - (parent.height * power_balance);
+        background: #f4f4f4;
+        height: parent.height * white_share;
+        y: parent.height - self.height;
         width: parent.width;
-        animate width { duration: 5000ms; easing: ease-in; }
+        animate height, y { duration: 400ms; easing: ease-in-out; }
     }
 }
 
-component boardSquare inherits Rectangle{
+component BoardSquare inherits Rectangle {
     callback clicked();
 
-    in property <length> square_size;
-    in property <bool> position_even;
+    in property <bool> is_light;
     in property <bool> is_clicked;
     in property <bool> possible_move;
     in property <image> piece;
+    in property <string> file_label;   // "a".."h" on the bottom row, else ""
+    in property <string> rank_label;   // "1".."8" on the left column, else ""
 
-    area := TouchArea {  
-        clicked => {
-            root.clicked();
+    background: is_light ? Theme.light-square : Theme.dark-square;
+
+    property <color> label-color: is_light ? Theme.dark-square : Theme.light-square;
+
+    // Selection / hover overlay
+    Rectangle {
+        background: is_clicked ? Theme.selected : area.has-hover ? Theme.hover : transparent;
+        animate background { duration: 120ms; }
+    }
+
+    if rank_label != "": Text {
+        x: 4px;
+        y: 2px;
+        text: rank_label;
+        font-size: 12px;
+        font-weight: 700;
+        color: label-color;
+    }
+
+    if file_label != "": Text {
+        x: parent.width - self.width - 4px;
+        y: parent.height - self.height - 2px;
+        text: file_label;
+        font-size: 12px;
+        font-weight: 700;
+        color: label-color;
+    }
+
+    Image {
+        x: parent.width * 0.06;
+        y: parent.height * 0.06;
+        width: parent.width * 0.88;
+        height: parent.height * 0.88;
+        source: piece;
+        image-fit: contain;
+    }
+
+    if possible_move: Rectangle {
+        width: parent.width * 0.3;
+        height: self.width;
+        border-radius: self.width / 2;
+        background: #00000040;
+    }
+
+    area := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+// Small pill-shaped toggle button; `selected` highlights it.
+component Chip inherits Rectangle {
+    callback clicked();
+    in property <string> text;
+    in property <bool> selected;
+
+    height: 32px;
+    min-width: label.preferred-width + 24px;
+    horizontal-stretch: 1;
+    border-radius: 8px;
+    background: selected ? Theme.accent : area.has-hover ? Theme.border : Theme.card-bg;
+    border-width: 1px;
+    border-color: selected ? Theme.accent : Theme.border;
+    animate background { duration: 120ms; }
+
+    label := Text {
+        text: root.text;
+        color: selected ? #ffffff : Theme.text;
+        font-size: 13px;
+        font-weight: selected ? 700 : 500;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+
+    area := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+// Square button showing a piece image, used for promotion choice.
+component PieceChip inherits Rectangle {
+    callback clicked();
+    in property <image> icon;
+    in property <bool> selected;
+
+    width: 48px;
+    height: 48px;
+    border-radius: 8px;
+    background: area.has-hover ? Theme.light-square.darker(0.08) : Theme.light-square;
+    border-width: selected ? 3px : 1px;
+    border-color: selected ? Theme.accent : Theme.border;
+    opacity: selected || area.has-hover ? 1.0 : 0.75;
+    animate background, opacity { duration: 120ms; }
+
+    Image {
+        width: parent.width - 10px;
+        height: parent.height - 10px;
+        source: icon;
+        image-fit: contain;
+    }
+
+    area := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+// Settings card for one side (white or black).
+component SideCard inherits Rectangle {
+    callback player_selected(int);
+    callback promotion_selected(int);
+
+    in property <string> title;
+    in property <bool> is_white;
+    in property <int> player_type;
+    in property <int> promotion;
+    in property <image> knight;
+    in property <image> bishop;
+    in property <image> rook;
+    in property <image> queen;
+
+    background: Theme.card-bg.darker(0.15);
+    border-radius: 12px;
+    border-width: 1px;
+    border-color: Theme.border;
+
+    VerticalLayout {
+        padding: 16px;
+        spacing: 10px;
+
+        HorizontalLayout {
+            spacing: 10px;
+            alignment: start;
+            Rectangle {
+                width: 16px;
+                height: 16px;
+                y: (parent.height - self.height) / 2;
+                border-radius: 8px;
+                background: is_white ? #f4f4f4 : #111111;
+                border-width: 1px;
+                border-color: #777;
+            }
+            Text {
+                text: title;
+                font-size: 17px;
+                font-weight: 700;
+                color: Theme.text;
+                vertical-alignment: center;
+            }
+        }
+
+        Text { text: "Player"; font-size: 12px; color: Theme.text-muted; }
+        HorizontalLayout {
+            spacing: 6px;
+            Chip { text: "Random"; selected: player_type == 0; clicked => { root.player_selected(0); } }
+            Chip { text: "Human";  selected: player_type == 1; clicked => { root.player_selected(1); } }
+            Chip { text: "Bot";    selected: player_type == 2; clicked => { root.player_selected(2); } }
+            Chip { text: "Bit-Bot"; selected: player_type == 3; clicked => { root.player_selected(3); } }
+        }
+
+        Text { text: "Promote pawns to"; font-size: 12px; color: Theme.text-muted; }
+        HorizontalLayout {
+            spacing: 6px;
+            alignment: start;
+            PieceChip { icon: queen;  selected: promotion == 5; clicked => { root.promotion_selected(5); } }
+            PieceChip { icon: rook;   selected: promotion == 4; clicked => { root.promotion_selected(4); } }
+            PieceChip { icon: bishop; selected: promotion == 3; clicked => { root.promotion_selected(3); } }
+            PieceChip { icon: knight; selected: promotion == 2; clicked => { root.promotion_selected(2); } }
         }
     }
-    property <color> hover: is_clicked ? #ff00009d : #ff0000;
-    property <color> even-color: is_clicked ? #108d2794 : #108d27;
-    property <color> odd-color: is_clicked ? #0011ff94 : #0011ff;
+}
 
-    background: area.has-hover ? hover: position_even ? even-color : odd-color;
-    Image {
-        width: square_size;
-        height: square_size;
-        source: piece;
+component PrimaryButton inherits Rectangle {
+    callback clicked();
+    in property <string> text;
+
+    height: 46px;
+    border-radius: 10px;
+    background: area.pressed ? Theme.accent.darker(0.2) : area.has-hover ? Theme.accent-hover : Theme.accent;
+    animate background { duration: 120ms; }
+
+    Text {
+        text: root.text;
+        color: #ffffff;
+        font-size: 16px;
+        font-weight: 700;
     }
 
+    area := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
 }
 
 export component appWindow inherits Window {
     title: @tr("Chess");
-    // icon: @image-url("");
+    background: Theme.window-bg;
 
     callback start_game(int, int);
     callback board_square_clicked(int);
@@ -53,175 +249,110 @@ export component appWindow inherits Window {
 
     in-out property <int> white: 0;
     in-out property <int> black: 0;
+    in-out property <int> white_promotion: 5;
+    in-out property <int> black_promotion: 5;
     in-out property <[bool]> square_clicked: [false];
     in-out property <[bool]> possible_move: [false];
     in-out property <[image]> piece_positions: [@image-url("../icons/white-pawn.png")];
     in property <float> power_balance: 0.5;
-    property <length> square_size: 80px;
+    property <length> square_size: 76px;
+    property <length> board_size: square_size * 8;
 
-    default-font-size: 15px;
-    HorizontalBox {
-        powerBar {
-            height: (square_size + 5px) * 8;
-            width: square_size / 2;
-            square_size: square_size;
-            power_balance: (1 - power_balance);
+    default-font-size: 14px;
+
+    HorizontalLayout {
+        padding: 24px;
+        spacing: 20px;
+
+        PowerBar {
+            width: 14px;
+            height: board_size;
+            white_share: power_balance;
         }
-        VerticalBox {
-            Rectangle {
-                height: (square_size + 5px) * 8;
-                width: (square_size + 5px) * 8;
-                for s[i] in 64 : boardSquare {
-                    x: (square_size + 5px) * Math.mod(i, 8);
-                    y: (square_size + 5px) * Math.floor(i / 8);
-                    height: square_size;
-                    width: square_size;
-                    position_even: Math.mod(Math.mod(i, 8) + Math.floor(i / 8), 2) == 0;
-                    is_clicked: square_clicked[i];
-                    possible_move: possible_move[i];
-                    piece: piece_positions[i];
-                    square_size: square_size;
 
-                    clicked => {
-                        root.board_square_clicked(i);
-                    }
+        // Board with rounded frame and shadow
+        Rectangle {
+            width: board_size;
+            height: board_size;
+            border-radius: 10px;
+            drop-shadow-blur: 24px;
+            drop-shadow-color: #00000080;
+            drop-shadow-offset-y: 6px;
+            background: Theme.dark-square;
+            clip: true;
+
+            for s[i] in 64 : BoardSquare {
+                x: square_size * Math.mod(i, 8);
+                y: square_size * Math.floor(i / 8);
+                width: square_size;
+                height: square_size;
+                is_light: Math.mod(Math.mod(i, 8) + Math.floor(i / 8), 2) == 0;
+                is_clicked: square_clicked[i];
+                possible_move: possible_move[i];
+                piece: piece_positions[i];
+                rank_label: Math.mod(i, 8) == 0 ? "\{8 - Math.floor(i / 8)}" : "";
+                file_label: Math.floor(i / 8) == 7
+                    ? ["a", "b", "c", "d", "e", "f", "g", "h"][Math.mod(i, 8)] : "";
+
+                clicked => { root.board_square_clicked(i); }
+            }
+        }
+
+        // Side panel
+        VerticalLayout {
+            width: 360px;
+            spacing: 14px;
+
+            Text {
+                text: "Schack";
+                font-size: 30px;
+                font-weight: 800;
+                color: Theme.text;
+            }
+            Text {
+                text: "Choose who plays each side, then start a new game.";
+                font-size: 13px;
+                color: Theme.text-muted;
+                wrap: word-wrap;
+            }
+
+            SideCard {
+                title: "Black";
+                is_white: false;
+                player_type: black;
+                promotion: black_promotion;
+                knight: @image-url("../icons/black-knight.png");
+                bishop: @image-url("../icons/black-bishop.png");
+                rook: @image-url("../icons/black-rook.png");
+                queen: @image-url("../icons/black-queen.png");
+                player_selected(t) => { black = t; }
+                promotion_selected(p) => {
+                    black_promotion = p;
+                    root.black_promote_to(p);
                 }
             }
-            Button {
+
+            SideCard {
+                title: "White";
+                is_white: true;
+                player_type: white;
+                promotion: white_promotion;
+                knight: @image-url("../icons/white-knight.png");
+                bishop: @image-url("../icons/white-bishop.png");
+                rook: @image-url("../icons/white-rook.png");
+                queen: @image-url("../icons/white-queen.png");
+                player_selected(t) => { white = t; }
+                promotion_selected(p) => {
+                    white_promotion = p;
+                    root.white_promote_to(p);
+                }
+            }
+
+            Rectangle { vertical-stretch: 1; }
+
+            PrimaryButton {
                 text: "New Game";
-                clicked => {
-                    root.start_game(white, black);
-                }
-            }
-        }
-        VerticalBox {
-            Text {
-                text: "Select type for black";
-            }
-            HorizontalBox {
-                Button {
-                    text: "Random";
-                    clicked => {
-                        black = 0;
-                    }
-                }
-                Button {
-                    text: "Human";
-                    clicked => {
-                        black = 1;
-                    }
-                }
-                Button {
-                    text: "Bot";
-                    clicked => {
-                        black = 2;
-                    }
-                }
-                Button {
-                    text: "Bit-Bot";
-                    clicked => {
-                        black = 3;
-                    }
-                }
-                // Button {
-                //     text: "Bit-Bot-AI";
-                //     clicked => {
-                //         black = 4;
-                //     }
-                // }
-            }
-            Text {
-                text: "Select promotion type for black (select type before move)";
-            }
-            HorizontalBox {
-                Button {
-                    text: "knigth";
-                    clicked => {
-                        black_promote_to(2);
-                    }
-                }
-                Button {
-                    text: "bishop";
-                    clicked => {
-                        black_promote_to(3);
-                    }
-                }
-                Button {
-                    text: "rook";
-                    clicked => {
-                        black_promote_to(4);
-                    }
-                }
-                Button {
-                    text: "queen";
-                    clicked => {
-                        black_promote_to(5);
-                    }
-                }
-            }
-            Text {
-                text: "Select type for white";
-            }
-            HorizontalBox {
-                Button {
-                    text: "Random";
-                    clicked => {
-                        white = 0;
-                    }
-                }
-                Button {
-                    text: "Human";
-                    clicked => {
-                        white = 1;
-                    }
-                }
-                Button {
-                    text: "Bot";
-                    clicked => {
-                        white = 2;
-                    }
-                }
-                Button {
-                    text: "Bit-Bot";
-                    clicked => {
-                        white = 3;
-                    }
-                }
-                // Button {
-                //     text: "Bit-Bot-AI";
-                //     clicked => {
-                //         white = 4;
-                //     }
-                // }
-            }
-            Text {
-                text: "Select promotion type for white (select type before move)";
-            }
-            HorizontalBox {
-                Button {
-                    text: "knigth";
-                    clicked => {
-                        white_promote_to(2);
-                    }
-                }
-                Button {
-                    text: "bishop";
-                    clicked => {
-                        white_promote_to(3);
-                    }
-                }
-                Button {
-                    text: "rook";
-                    clicked => {
-                        white_promote_to(4);
-                    }
-                }
-                Button {
-                    text: "queen";
-                    clicked => {
-                        white_promote_to(5);
-                    }
-                }
+                clicked => { root.start_game(white, black); }
             }
         }
     }
