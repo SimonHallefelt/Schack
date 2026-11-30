@@ -128,7 +128,7 @@ def make_move(board, piece, start, end, promotion):
 
 
 
-raw_data = open("src\\AI\\data\\raw_data.txt", "r")
+raw_data = open("src/AI/data/raw_data.txt", "r")
 matches = raw_data.readlines()
 
 data = []
@@ -192,7 +192,7 @@ for match in matches:
     
 
 
-file = open("src\\AI\\data\\data.txt", "w")
+file = open("src/AI/data/data.txt", "w")
 for d in data:
     file.write(str(d[0]) + " " + str(d[1]))
     for value in d[2].values():

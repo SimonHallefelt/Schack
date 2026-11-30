@@ -86,19 +86,19 @@ fn get_piece_name(num: i8) -> String {
     assert!(num > -7);
     assert!(num < 7);
     match num {
-        1 => "icons\\white-pawn.png".to_string(),
-        2 => "icons\\white-knight.png".to_string(),
-        3 => "icons\\white-bishop.png".to_string(),
-        4 => "icons\\white-rook.png".to_string(),
-        5 => "icons\\white-queen.png".to_string(),
-        6 => "icons\\white-king.png".to_string(),
-        -1 => "icons\\black-pawn.png".to_string(),
-        -2 => "icons\\black-knight.png".to_string(),
-        -3 => "icons\\black-bishop.png".to_string(),
-        -4 => "icons\\black-rook.png".to_string(),
-        -5 => "icons\\black-queen.png".to_string(),
-        -6 => "icons\\black-king.png".to_string(),
-        _ => "icons\\empty.png".to_string(),
+        1 => "icons/white-pawn.png".to_string(),
+        2 => "icons/white-knight.png".to_string(),
+        3 => "icons/white-bishop.png".to_string(),
+        4 => "icons/white-rook.png".to_string(),
+        5 => "icons/white-queen.png".to_string(),
+        6 => "icons/white-king.png".to_string(),
+        -1 => "icons/black-pawn.png".to_string(),
+        -2 => "icons/black-knight.png".to_string(),
+        -3 => "icons/black-bishop.png".to_string(),
+        -4 => "icons/black-rook.png".to_string(),
+        -5 => "icons/black-queen.png".to_string(),
+        -6 => "icons/black-king.png".to_string(),
+        _ => "icons/empty.png".to_string(),
     }
 }
 

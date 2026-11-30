@@ -178,7 +178,7 @@ fn add_new_data(result: i8, player_1: u8, player_2: u8, moves: Vec<String>) {
     let massage = format!("{} {} {} {}\n", result, player_1, player_2, moves.join(" "));
     let result = std::fs::OpenOptions::new()
         .append(true)
-        .open("src\\AI\\data\\new_raw_data.txt");
+        .open("src/AI/data/new_raw_data.txt");
     match result {
         Ok(mut file) => {
             if let Err(e) = file.write_all(massage.as_bytes()) {
