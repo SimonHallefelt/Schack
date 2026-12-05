@@ -5,6 +5,7 @@ mod legal_moves;
 mod ui;
 mod game;
 mod players;
+mod eval_net;
 
 fn main() {
     println!("Hello, world!");

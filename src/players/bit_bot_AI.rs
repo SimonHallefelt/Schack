@@ -1,5 +1,5 @@
-use std::{fs, collections::{HashMap, HashSet}};
-// use tch;
+use std::collections::{HashMap, HashSet};
+use crate::eval_net::EvalNet;
 
 pub fn run(board: &Vec<Vec<i8>>, board_history: &Vec<Vec<Vec<i8>>>, player: i8, castle_pieces: &HashSet<(usize,usize)>) -> Vec<usize> {
     // flip board horizontally if player is -1
@@ -38,9 +38,6 @@ pub fn run(board: &Vec<Vec<i8>>, board_history: &Vec<Vec<Vec<i8>>>, player: i8, 
         }
     }
 
-    // get score method
-    // let score_fn = get_score_model();
-
     // get best move
     let best_move = setup_and_start(&new_board, &new_board_history, &new_castle_pieces); // always player 1
 
@@ -59,14 +56,10 @@ pub fn run(board: &Vec<Vec<i8>>, board_history: &Vec<Vec<Vec<i8>>>, player: i8, 
 }
 
 
-fn get_score_model() {
-    // read torch model
-    // let model_file = fs::read_to_string("src\\AI\\data\\data.txt").expect("no file found");
-    // let model_file = fs::read_to_string("src\\AI\\models\\model0.pt").expect("no file found");
-    // let model = tch::CModule::load("src\\AI\\models\\model0.pt").expect("model not properly loaded");
-    // let model = tch::CModule::load("src\\AI\\models2\\model0.pt");
-    // let model = tch::CModule::load(model_file).expect("model not properly loaded");
-}
+// how much the network's opinion counts next to plain material (both in centipawns)
+const AI_WEIGHT: f32 = 1.0;
+// the network's opinion is limited to +-AI_MAX_CP so it can not outweigh a lot of material
+const AI_MAX_CP: f32 = 1500.0;
 
 
 #[derive(Clone, PartialEq, Eq, Hash, Debug)]
@@ -196,8 +189,7 @@ impl BitBoard {
     }
 }
 
-fn setup_and_start(board: &Vec<Vec<i8>>, board_history: &Vec<Vec<Vec<i8>>>, castle_pieces: &HashSet<(usize,usize)>) -> Vec<usize> {
-    // setup bit board data
+fn bit_board_from(board: &Vec<Vec<i8>>) -> BitBoard {
     let mut bb = BitBoard::new();
     for i in 0..8 {
         for j in 0..8 {
@@ -228,6 +220,12 @@ fn setup_and_start(board: &Vec<Vec<i8>>, board_history: &Vec<Vec<Vec<i8>>>, cast
             }
         }
     }
+    bb
+}
+
+fn setup_and_start(board: &Vec<Vec<i8>>, board_history: &Vec<Vec<Vec<i8>>>, castle_pieces: &HashSet<(usize,usize)>) -> Vec<usize> {
+    // setup bit board data
+    let bb = bit_board_from(board);
 
     // check for possible en passant moves
     // let last_board = board_history.last().unwrap();
@@ -271,7 +269,7 @@ fn setup_and_start(board: &Vec<Vec<i8>>, board_history: &Vec<Vec<Vec<i8>>>, cast
 
 
 fn alpha(bit_board: BitBoard, depth: i32) -> Vec<u64> {
-    println!("start score = {}", score(&bit_board)-900);
+    println!("start score = {}", score(&bit_board));
 
     let mut alpha = -100000;
     let beta = alpha*-1;
@@ -291,7 +289,7 @@ fn alpha(bit_board: BitBoard, depth: i32) -> Vec<u64> {
         }
     }
 
-    println!("best_move = {:?}, end score = {}", best_move, alpha-900);
+    println!("best_move = {:?}, end score = {}", best_move, alpha);
     println!("BitBoard = {:?}", bit_board);
 
     best_move
@@ -627,37 +625,53 @@ fn c_moves(pieces: u64, my_pieces: u64, opponent_pieces: u64, piece: u64) -> Vec
 }
 
 
+// score in centipawns from white's point of view
 fn score(bit_board: &BitBoard) -> i32 {
+    if bit_board.white_king == 0 {
+        return -20000;
+    }
+    if bit_board.black_king == 0 {
+        return 20000;
+    }
     let mut score = 0;
     score += piece_score(1) * bit_board.white_pawns.count_ones() as i32;
     score += piece_score(2) * bit_board.white_knights.count_ones() as i32;
     score += piece_score(3) * bit_board.white_bishops.count_ones() as i32;
     score += piece_score(4) * bit_board.white_rooks.count_ones() as i32;
     score += piece_score(5) * bit_board.white_queen.count_ones() as i32;
-    score += piece_score(6) * bit_board.white_king.count_ones() as i32;
     score += piece_score(-1) * bit_board.black_pawns.count_ones() as i32;
     score += piece_score(-2) * bit_board.black_knights.count_ones() as i32;
     score += piece_score(-3) * bit_board.black_bishops.count_ones() as i32;
     score += piece_score(-4) * bit_board.black_rooks.count_ones() as i32;
     score += piece_score(-5) * bit_board.black_queen.count_ones() as i32;
-    score += piece_score(-6) * bit_board.black_king.count_ones() as i32;
+
+    let planes = [
+        bit_board.white_pawns, bit_board.white_knights, bit_board.white_bishops, bit_board.white_rooks, bit_board.white_queen, bit_board.white_king,
+        bit_board.black_pawns, bit_board.black_knights, bit_board.black_bishops, bit_board.black_rooks, bit_board.black_queen, bit_board.black_king,
+    ];
+    let eval_net_evaluation = EvalNet::get().evaluate(&planes, bit_board.player == 1);
+    score += (AI_WEIGHT * win_probability_to_cp(eval_net_evaluation)).round() as i32;
     score
+}
+
+// the usual mapping between win probability and centipawns: 0.5 -> 0, 0.64 -> ~100, 0.76 -> ~200
+fn win_probability_to_cp(eval_net_evaluation: f32) -> f32 {
+    let p = eval_net_evaluation.clamp(0.001, 0.999);
+    (400.0 * (p / (1.0 - p)).log10()).clamp(-AI_MAX_CP, AI_MAX_CP)
 }
 
 fn piece_score(piece: i8) -> i32 {
     match piece {
-        1 => 1,
-        2 => 3,
-        3 => 3,
-        4 => 5,
-        5 => 9,
-        6 => 1000,
-        -1 => -1,
-        -2 => -3,
-        -3 => -3,
-        -4 => -5,
-        -5 => -9,
-        -6 => -100,
+        1 => 100,
+        2 => 300,
+        3 => 300,
+        4 => 500,
+        5 => 900,
+        -1 => -100,
+        -2 => -300,
+        -3 => -300,
+        -4 => -500,
+        -5 => -900,
         _ => 0,
     }
 }
@@ -934,5 +948,16 @@ mod tests {
     #[test]
     fn castling() {
         assert!(false);
+    }
+}
+#[cfg(test)]
+mod eval_tests {
+    use super::*;
+
+    #[test]
+    fn win_probability_to_cp_is_centered() {
+        assert_eq!(win_probability_to_cp(0.5), 0.0);
+        assert!(win_probability_to_cp(0.9) > 0.0 && win_probability_to_cp(0.1) < 0.0);
+        assert!(win_probability_to_cp(1.0) > 1000.0 && win_probability_to_cp(1.0) <= AI_MAX_CP);
     }
 }

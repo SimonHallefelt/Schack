@@ -1,6 +1,6 @@
 use std::{io::Write, sync::{Arc, Mutex}, thread, time::{self, Instant}};
 
-use crate::{board::Board, players::{self, Player}};
+use crate::{board::Board, eval_net::EvalNet, players::{self, Player}};
 
 pub struct Game {
     board: Board,
@@ -148,31 +148,8 @@ fn movee(game: Arc<Mutex<Game>>, board: &Board, id: u64) -> Vec<usize> {
 }
 
 fn calculate_power_balance(board: &Board) -> f32 {
-    let mut p1 = 1;
-    let mut p2 = 1;
-    for row in board.board.iter() {
-        for piece in row.iter() {
-            if *piece > 0 {
-                p1 += piece_score(*piece);
-            } else {
-                p2 += piece_score(*piece);
-            }
-        }
-    }
-    (p1 as f32) / (p1 + p2) as f32
+    EvalNet::get().evaluate_board(&board.board, board.turn)
 }
-
-fn piece_score(piece: i8) -> i32 {
-    match piece.abs() {
-        5 => 7,
-        4 => 5,
-        3 => 3,
-        2 => 3,
-        1 => 1,
-        _ => 0
-    }
-}
-
 
 fn add_new_data(result: i8, player_1: u8, player_2: u8, moves: Vec<String>) {
     let massage = format!("{} {} {} {}\n", result, player_1, player_2, moves.join(" "));

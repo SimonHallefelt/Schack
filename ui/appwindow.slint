@@ -29,7 +29,8 @@ component PowerBar inherits Rectangle {
         height: parent.height * white_share;
         y: parent.height - self.height;
         width: parent.width;
-        animate height, y { duration: 400ms; easing: ease-in-out; }
+        // only animate the height: y follows from it, animating both makes the bar drift off the bottom
+        animate height { duration: 400ms; easing: ease-in-out; }
     }
 }
 
@@ -100,7 +101,7 @@ component Chip inherits Rectangle {
     in property <bool> selected;
 
     height: 32px;
-    min-width: label.preferred-width + 24px;
+    min-width: label.preferred-width + 20px;
     horizontal-stretch: 1;
     border-radius: 8px;
     background: selected ? Theme.accent : area.has-hover ? Theme.border : Theme.card-bg;
@@ -202,6 +203,7 @@ component SideCard inherits Rectangle {
             Chip { text: "Human";  selected: player_type == 1; clicked => { root.player_selected(1); } }
             Chip { text: "Bot";    selected: player_type == 2; clicked => { root.player_selected(2); } }
             Chip { text: "Bit-Bot"; selected: player_type == 3; clicked => { root.player_selected(3); } }
+            Chip { text: "AI-Bot"; selected: player_type == 4; clicked => { root.player_selected(4); } }
         }
 
         Text { text: "Promote pawns to"; font-size: 12px; color: Theme.text-muted; }
@@ -300,7 +302,7 @@ export component appWindow inherits Window {
 
         // Side panel
         VerticalLayout {
-            width: 360px;
+            width: 390px;
             spacing: 14px;
 
             Text {
